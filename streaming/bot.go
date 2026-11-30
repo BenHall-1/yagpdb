@@ -2,7 +2,6 @@ package streaming
 
 import (
 	"fmt"
-	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -19,6 +18,7 @@ import (
 	"github.com/botlabs-gg/yagpdb/v2/common/templates"
 	"github.com/botlabs-gg/yagpdb/v2/lib/discordgo"
 	"github.com/botlabs-gg/yagpdb/v2/lib/dstate"
+	"github.com/karlseguin/ccache"
 	"github.com/mediocregopher/radix/v3"
 )
 
@@ -26,7 +26,10 @@ func KeyCurrentlyStreaming(gID int64) string { return "currently_streaming:" + d
 
 var _ bot.BotInitHandler = (*Plugin)(nil)
 
+var regexCache *ccache.Cache
+
 func (p *Plugin) BotInit() {
+	regexCache = common.NewUserRegexCache()
 	eventsystem.AddHandlerAsyncLastLegacy(p, bot.LimitedConcurrentEventHandler(HandleGuildCreate, 10, time.Millisecond*200), eventsystem.EventGuildCreate)
 	eventsystem.AddHandlerAsyncLast(p, HandlePresenceUpdate, eventsystem.EventPresenceUpdate)
 	eventsystem.AddHandlerAsyncLast(p, HandleGuildMemberUpdate, eventsystem.EventGuildMemberUpdate)
@@ -366,9 +369,7 @@ func (config *Config) MeetsRequirements(roles []int64, activityState, activityDe
 
 	if strings.TrimSpace(config.GameRegex) != "" {
 		gameName := activityState
-		compiledRegex, err := regexp.Compile(strings.TrimSpace(config.GameRegex))
-		if err == nil {
-			// It should be verified before this that its valid
+		if compiledRegex := common.FetchUserRegex(regexCache, strings.TrimSpace(config.GameRegex), common.MaxTriggerRegexProgramSize); compiledRegex != nil {
 			if !compiledRegex.MatchString(gameName) {
 				return false
 			}
@@ -377,9 +378,7 @@ func (config *Config) MeetsRequirements(roles []int64, activityState, activityDe
 
 	if strings.TrimSpace(config.TitleRegex) != "" {
 		streamTitle := activityDetails
-		compiledRegex, err := regexp.Compile(strings.TrimSpace(config.TitleRegex))
-		if err == nil {
-			// It should be verified before this that its valid
+		if compiledRegex := common.FetchUserRegex(regexCache, strings.TrimSpace(config.TitleRegex), common.MaxTriggerRegexProgramSize); compiledRegex != nil {
 			if !compiledRegex.MatchString(streamTitle) {
 				return false
 			}
@@ -437,8 +436,11 @@ func SendStreamingAnnouncement(config *Config, guild *dstate.GuildSet, ms *dstat
 
 	// unknown channel, disable announcements
 	if !foundChannel {
-		config.AnnounceChannel = 0
-		config.Save(guild.ID)
+		// config is shared through the cache, so the change is saved from a copy and the cached one dropped
+		updated := *config
+		updated.AnnounceChannel = 0
+		updated.Save(guild.ID)
+		cachedConfig.Delete(guild.ID)
 
 		logger.WithField("guild", guild.ID).WithField("channel", config.AnnounceChannel).Warn("Channel not found in state, not sending streaming announcement")
 		return

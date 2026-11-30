@@ -44,8 +44,6 @@
         els.embedsBuilder = document.getElementById("embeds-builder");
         els.embedsAddBar = document.getElementById("embeds-add-bar");
         els.submit = document.getElementById("mc-submit");
-        els.submitLabel = document.getElementById("mc-submit-label");
-        els.submitIcon = document.getElementById("mc-submit-icon");
         els.editHint = document.getElementById("mc-edit-hint");
         els.typeLockNote = document.getElementById("mc-type-lock-note");
         els.code = document.getElementById("mc-code");
@@ -114,6 +112,7 @@
 
     function setAction(action) {
         currentAction = action;
+        els.root.setAttribute("data-action", action);
         let creating = action === "create";
         els.root.querySelectorAll("input[name=mc-action]").forEach(function (r) { r.checked = r.value === action; });
         syncToggle("mc-action");
@@ -123,13 +122,11 @@
 
         if (creating) {
             els.submit.className = "btn btn-success btn-block";
-            els.submitLabel.textContent = "Create message";
             els.submit.disabled = false;
             show(els.editHint, false);
             setTypeLock(null);
         } else {
             els.submit.className = "btn btn-warning btn-block";
-            els.submitLabel.textContent = "Edit Message";
             els.submit.disabled = !loadedForEdit;
             show(els.editHint, !loadedForEdit);
         }
@@ -962,7 +959,7 @@
             a.appendChild(span(e.author.name));
             main.appendChild(a);
         }
-        if (e.title) main.appendChild(div("mc-embed-title", e.title)); // titles render no markdown on Discord
+        if (e.title) { let t = div("mc-embed-title"); t.appendChild(renderInlineMarkdown(e.title)); main.appendChild(t); }
         if (e.description) { let d = div("mc-embed-desc"); d.appendChild(renderMarkdown(e.description)); main.appendChild(d); }
         if (e.fields && e.fields.length) {
             let grid = div("mc-embed-fields");
