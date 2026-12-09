@@ -38,8 +38,8 @@ var (
 const testPostCount = 3
 
 const (
-	GuildMaxRSSFeedsFree    = 2
-	GuildMaxRSSFeedsPremium = 10
+	GuildMaxRSSFeedsFree    = 5
+	GuildMaxRSSFeedsPremium = 25
 )
 
 func MaxRSSFeedsForContext(ctx context.Context) int {
@@ -81,7 +81,7 @@ type RSSFeedForm struct {
 	FeedURL         string
 	DiscordChannel  int64 `valid:"channel,false"`
 	MentionEveryone bool
-	MentionRoles    []int64
+	MentionRoles    []int64 `valid:"role"`
 	Enabled         bool
 }
 

@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"fmt"
 	"math/big"
+	"runtime/debug"
 	"slices"
 	"strconv"
 	"strings"
@@ -205,6 +206,12 @@ func (p *Plugin) createVerificationSession(userID, guildID int64) (string, error
 }
 
 func (p *Plugin) startVerificationProcess(conf *models.VerificationConfig, guildID int64, target *discordgo.User) {
+	defer func() {
+		if r := recover(); r != nil {
+			logger.WithField("stack", string(debug.Stack())).Errorf("recovered panic: %v", r)
+		}
+	}()
+
 	logger.WithField("guild", guildID).WithField("user", target.ID).Info("Creating verification session")
 	token, err := p.createVerificationSession(target.ID, guildID)
 	if err != nil {
@@ -248,10 +255,10 @@ func (p *Plugin) startVerificationProcess(conf *models.VerificationConfig, guild
 		logger.WithError(err).WithField("guild", gs.ID).WithField("user", ms.User.ID).Error("failed clearing past scheduled warn/kick events.")
 	}
 	if conf.WarnUnverifiedAfter > 0 && conf.WarnMessage != "" {
-		scheduledevents2.ScheduleEvent("verification_user_warn", guildID, time.Now().Add(time.Minute*time.Duration(conf.WarnUnverifiedAfter)), evt)
+		scheduledevents2.ScheduleEvent("verification_user_warn", guildID, scheduledevents2.After(int64(conf.WarnUnverifiedAfter), time.Minute), evt)
 	}
 	if conf.KickUnverifiedAfter > 0 {
-		scheduledevents2.ScheduleEvent("verification_user_kick", guildID, time.Now().Add(time.Minute*time.Duration(conf.KickUnverifiedAfter)), evt)
+		scheduledevents2.ScheduleEvent("verification_user_kick", guildID, scheduledevents2.After(int64(conf.KickUnverifiedAfter), time.Minute), evt)
 	}
 
 	p.logAction(guildID, conf.LogChannel, target, "New user joined waiting to be verified as a human", 0x47aaed)
@@ -552,7 +559,7 @@ func (p *Plugin) handleKickUser(ms *dstate.MemberState, guildID int64, conf *mod
 }
 
 func (p *Plugin) logAction(guildID int64, channelID int64, author *discordgo.User, action string, color int) {
-	if channelID == 0 {
+	if channelID == 0 || !bot.ChannelInGuild(guildID, channelID) {
 		return
 	}
 
